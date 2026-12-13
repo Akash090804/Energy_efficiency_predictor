@@ -7,6 +7,7 @@ import pandas as pd
 import joblib
 from tensorflow.keras.models import load_model # type: ignore
 import os
+from contextlib import asynccontextmanager
 
 # Suppress TensorFlow warnings
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
@@ -15,17 +16,15 @@ os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
 MODEL_PATH = "final_psobilstm_model.keras"
 FEATURE_NAMES = ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8']
 
-app = FastAPI()
-
 # Global variables for model and scaler
 model = None
 scaler = None
 
-@app.on_event("startup")
-async def startup_event():
-    """Load model and scaler on startup before accepting requests"""
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Load model and scaler during application startup."""
     global model, scaler
-    
+
     print(" Loading model and scaler...")
     try:
         model = load_model(MODEL_PATH)
@@ -34,6 +33,26 @@ async def startup_event():
     except Exception as e:
         print(f" Failed to load model/scaler: {e}")
         raise RuntimeError(f"Model failed to load due to : {e}")
+
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+# Deprecated on_event startup implementation (kept for reference):
+# @app.on_event("startup")
+# async def startup_event():
+#     """Load model and scaler on startup before accepting requests"""
+#     global model, scaler
+#
+#     print(" Loading model and scaler...")
+#     try:
+#         model = load_model(MODEL_PATH)
+#         scaler = joblib.load("scaler.pkl")
+#         print("Model and scaler loaded successfully!")
+#     except Exception as e:
+#         print(f" Failed to load model/scaler: {e}")
+#         raise RuntimeError(f"Model failed to load due to : {e}")
 
 # Static files + templates
 app.mount("/static", StaticFiles(directory="static"), name="static")
